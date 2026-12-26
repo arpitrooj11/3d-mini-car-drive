@@ -1,0 +1,238 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>3D Mini Car Drive</title>
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body {
+  overflow:hidden;
+  background:#111;
+  font-family:Arial,sans-serif;
+}
+#game { width:100vw; height:100vh; display:block; }
+#hud {
+  position:absolute; top:15px; left:15px;
+  color:white; font-size:20px; font-weight:bold;
+  text-shadow:1px 2px 4px black;
+}
+#message {
+  position:absolute; inset:0; display:flex;
+  align-items:center; justify-content:center;
+  flex-direction:column; color:white;
+  background:#0009; text-align:center;
+}
+button {
+  padding:12px 25px; margin-top:15px;
+  border:0; border-radius:10px;
+  background:#19c76a; color:white;
+  font-size:18px; cursor:pointer;
+}
+#controls {
+  position:absolute; bottom:20px; width:100%;
+  display:flex; justify-content:space-between;
+  padding:0 25px; pointer-events:none;
+}
+#controls button {
+  pointer-events:auto; width:75px; height:65px;
+  margin:0; font-size:25px;
+  background:#ffffffaa; color:#111;
+}
+</style>
+</head>
+<body>
+<div id="hud">Score: <span id="score">0</span></div>
+<div id="game"></div>
+
+<div id="message">
+  <h1>🏎️ 3D MINI DRIVE</h1>
+  <p>Use ← → or A / D to drive</p>
+  <button id="start">START GAME</button>
+</div>
+
+<div id="controls">
+  <button id="left">◀</button>
+  <button id="right">▶</button>
+</div>
+
+<script type="module">
+import * as THREE from
+'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87ceeb);
+scene.fog = new THREE.Fog(0x87ceeb, 25, 100);
+
+const camera = new THREE.PerspectiveCamera(
+  65, innerWidth/innerHeight, 0.1, 150
+);
+camera.position.set(0, 6, 11);
+camera.lookAt(0, 0, -5);
+
+const renderer = new THREE.WebGLRenderer({antialias:true});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+document.getElementById('game').appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x446644,2));
+const sun = new THREE.DirectionalLight(0xffffff,2);
+sun.position.set(-5,12,8);
+scene.add(sun);
+
+const road = new THREE.Mesh(
+  new THREE.PlaneGeometry(10,150),
+  new THREE.MeshStandardMaterial({color:0x333333})
+);
+road.rotation.x=-Math.PI/2;
+road.position.z=-55;
+scene.add(road);
+
+const ground = new THREE.Mesh(
+  new THREE.PlaneGeometry(200,200),
+  new THREE.MeshStandardMaterial({color:0x398b45})
+);
+ground.rotation.x=-Math.PI/2;
+ground.position.y=-0.08;
+ground.position.z=-50;
+scene.add(ground);
+
+const lines=[];
+for(let z=5;z>-120;z-=8){
+  const line=new THREE.Mesh(
+    new THREE.BoxGeometry(0.15,0.025,3),
+    new THREE.MeshBasicMaterial({color:0xffffff})
+  );
+  line.position.set(0,0.02,z);
+  scene.add(line);
+  lines.push(line);
+}
+
+function makeCar(color){
+  const car=new THREE.Group();
+  const body=new THREE.Mesh(
+    new THREE.BoxGeometry(1.5,0.55,2.5),
+    new THREE.MeshStandardMaterial({color})
+  );
+  body.position.y=0.65;
+  car.add(body);
+
+  const cabin=new THREE.Mesh(
+    new THREE.BoxGeometry(1.1,0.65,1.2),
+    new THREE.MeshStandardMaterial({color:0x222b38})
+  );
+  cabin.position.set(0,1.18,-0.1);
+  car.add(cabin);
+
+  for(const x of [-0.82,0.82]){
+    for(const z of [-0.8,0.8]){
+      const wheel=new THREE.Mesh(
+        new THREE.BoxGeometry(0.22,0.45,0.55),
+        new THREE.MeshStandardMaterial({color:0x111111})
+      );
+      wheel.position.set(x,0.4,z);
+      car.add(wheel);
+    }
+  }
+  return car;
+}
+
+const player=makeCar(0xff2525);
+player.position.set(0,0,4);
+scene.add(player);
+
+const obstacles=[];
+for(let i=0;i<8;i++){
+  const car=makeCar(0xffcc22);
+  car.position.set([-3,0,3][Math.floor(Math.random()*3)],0,-15-i*18);
+  scene.add(car);
+  obstacles.push(car);
+}
+
+let running=false, score=0, speed=0.38;
+let left=false,right=false;
+
+function hold(id,side){
+  const el=document.getElementById(id);
+  el.addEventListener('pointerdown',e=>{
+    e.preventDefault();
+    if(side==='left') left=true; else right=true;
+  });
+  ['pointerup','pointerleave','pointercancel'].forEach(ev=>
+    el.addEventListener(ev,()=>{
+      if(side==='left') left=false; else right=false;
+    })
+  );
+}
+hold('left','left');
+hold('right','right');
+
+const keys={};
+addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+
+function reset(){
+  score=0;
+  player.position.x=0;
+  obstacles.forEach((car,i)=>{
+    car.position.set([-3,0,3][Math.floor(Math.random()*3)],0,-15-i*18);
+  });
+  document.getElementById('score').textContent='0';
+}
+
+function endGame(){
+  running=false;
+  document.getElementById('message').style.display='flex';
+  document.querySelector('#message h1').textContent='GAME OVER!';
+  document.querySelector('#message p').textContent='Final score: '+score;
+  document.getElementById('start').textContent='PLAY AGAIN';
+}
+
+document.getElementById('start').onclick=()=>{
+  reset();
+  running=true;
+  document.getElementById('message').style.display='none';
+};
+
+function animate(){
+  requestAnimationFrame(animate);
+
+  if(running){
+    if(left||keys['arrowleft']||keys['a']) player.position.x-=0.12;
+    if(right||keys['arrowright']||keys['d']) player.position.x+=0.12;
+
+    player.position.x=THREE.MathUtils.clamp(player.position.x,-3.7,3.7);
+
+    lines.forEach(line=>{
+      line.position.z+=speed;
+      if(line.position.z>8) line.position.z-=136;
+    });
+
+    obstacles.forEach(car=>{
+      car.position.z+=speed;
+      if(car.position.z>10){
+        car.position.z=-115;
+        car.position.x=[-3,0,3][Math.floor(Math.random()*3)];
+        score++;
+        document.getElementById('score').textContent=score;
+      }
+
+      if(Math.abs(car.position.z-player.position.z)<1.8 &&
+         Math.abs(car.position.x-player.position.x)<1.3){
+        endGame();
+      }
+    });
+  }
+  renderer.render(scene,camera);
+}
+animate();
+
+addEventListener('resize',()=>{
+  camera.aspect=innerWidth/innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth,innerHeight);
+});
+</script>
+</body>
+</html>
